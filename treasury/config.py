@@ -3,7 +3,7 @@ from pathlib import Path
 
 # TODO: Replace this with the numeric student IDs of the whole group,
 # sorted from smallest to largest and joined with hyphens.
-GROUP = "5-12-23"
+GROUP = "16007157-16007169-16007389"
 
 HOST = "127.0.0.1"
 SERVER_PORT = 5050
