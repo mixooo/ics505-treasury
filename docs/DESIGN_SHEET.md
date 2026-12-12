@@ -4,9 +4,9 @@
 
 | Member | Student ID | Built |
 |---|---|---|
-| Jana Omara | TODO | Milestone 1, attack A1 |
-| Eyad Elmoataz | TODO | Milestone 2, attack A5 |
-| TODO (mixooo) | TODO | Milestone 3, bonus attack A7 |
+| Jana Omara | 16007169 | Milestone 1, attack A1 |
+| Eyad Elmoataz | 16007389 | Milestone 2, attack A5 |
+| Abdelrahman Rushdy | 16007157 | Milestone 3, bonus attack A7 |
 
 Parameters: p = 2048-bit prime of RFC 3526 group 14, q = (p-1)/2, g = 4; P-256 for ECDSA and ECDH; t = 3, n = 5 (changeable).
 

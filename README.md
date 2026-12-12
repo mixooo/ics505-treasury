@@ -10,7 +10,7 @@ a deliberate weakness is switched on only with `--weak <name>`.
 |---|---|
 | 1. Secure channel and login (+ attack A1) | Person 1 — JanaOmara |
 | 2. The treasury key (+ attack A5) | Person 2 — Eyad Elmoataz |
-| 3. Private spending vote (+ bonus A7) | Person 3 — mixooo |
+| 3. Private spending vote (+ bonus A7) | Person 3 — Abdelrahman Rushdy |
 
 ## 1. Install
 
@@ -297,6 +297,15 @@ save as `captures/<name>/<name>.pcapng`, stop the programs, then
 | `6_replayed_frame` | `server`; `mallory --attack replay-frame`; `member --name M1 --port 6000 --do "spend 15 tea" --do quit` |
 
 Captures 4 and 5 belong to bonus attacks A3 and A4, which we did not choose.
+
+**Attack recordings** are in `recordings/`. `scripts/demo.ps1` runs A5 or A7
+through the four steps and waits for Enter between them. It uses its own keys in
+`runtime\demo_<attack>`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Attack A5
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Attack A7
+```
 
 ## 9. Tests
 
