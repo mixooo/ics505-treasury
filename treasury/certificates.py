@@ -69,3 +69,29 @@ def check_certificate(certificate: dict, founder_public_key, expected_name: str,
 def verify_certificate(certificate: dict, founder_public_key, expected_name: str,
                        today: date | None = None) -> bool:
     return check_certificate(certificate, founder_public_key, expected_name, today)[0]
+
+
+# ------------------------------------------------------------------ files
+# Certificates and founder.pub are public: they live in runtime/public/.
+
+import json as _json
+from .config import PUBLIC_DIR
+from .keys import load_public_key
+
+
+def certificate_path(name: str):
+    return PUBLIC_DIR / f"{name}.cert.json"
+
+
+def save_certificate(cert: Certificate) -> None:
+    PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
+    certificate_path(cert.name).write_text(_json.dumps(cert.to_dict(), indent=2), encoding="utf-8")
+
+
+def load_certificate(name: str) -> dict:
+    return _json.loads(certificate_path(name).read_text(encoding="utf-8"))
+
+
+def load_founder_public_key():
+    """founder.pub, which every program receives at setup."""
+    return load_public_key(PUBLIC_DIR / "founder.pub")

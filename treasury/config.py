@@ -38,6 +38,12 @@ P = int(
 Q = (P - 1) // 2
 G = 4
 
+
+# Public exchange area: public keys, certificates and founder.pub.
+# Nothing secret is ever written here.
+PUBLIC_DIR = Path("runtime") / "public"
+CERT_EXPIRES = "2026-12-31"
+
 WEAKNESS_NAMES = {
     "unsigned-handshake", "fixed-nonce", "short-challenge", "no-nonce",
     "no-proof", "no-share-check", "unsigned-ballots",
