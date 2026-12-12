@@ -2,6 +2,8 @@
 
 **GROUP** = `16007157-16007169-16007389`
 
+**REPORT** : https://docs.google.com/document/d/1WJiTCnH7C4quxV0QWlarkBSPK-9eARk3315pTemzNr4/edit?usp=sharing
+
 | Member | Student ID | Built |
 |---|---|---|
 | Jana Omara | 16007169 | Milestone 1, attack A1 |
