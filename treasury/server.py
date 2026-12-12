@@ -22,6 +22,7 @@ from .logging_utils import get_logger
 from .login import (is_group_element, make_challenge, make_nonce, verify_interactive_login,
                     verify_noninteractive_login)
 from .requests import check_request
+from .vote_ops import register_operations as register_vote_operations
 
 
 def short(value) -> str:
@@ -51,6 +52,9 @@ def handle_spend(server, member, body, log):
     if not isinstance(reason, str):
         raise ValueError("reason must be text")
     return {"ok": True, "message": f"spend {amount} for {reason} recorded"}
+
+
+register_vote_operations(op)          # Milestone 3: propose-vote, ballot, close-vote, vote-status
 
 
 # ---------------------------------------------------------------- server state
