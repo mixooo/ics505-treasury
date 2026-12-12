@@ -22,6 +22,7 @@ from .logging_utils import get_logger
 from .login import (is_group_element, make_challenge, make_nonce, verify_interactive_login,
                     verify_noninteractive_login)
 from .requests import check_request
+from .vault_ops import register_operations as register_vault_operations
 from .vote_ops import register_operations as register_vote_operations
 
 
@@ -55,6 +56,7 @@ def handle_spend(server, member, body, log):
 
 
 register_vote_operations(op)          # Milestone 3: propose-vote, ballot, close-vote, vote-status
+register_vault_operations(op)         # Milestone 2: complaint, dec-target, dec-share
 
 
 # ---------------------------------------------------------------- server state
