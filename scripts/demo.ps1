@@ -1,10 +1,13 @@
 # Walks through one attack in the four steps of "How to run each attack live".
 #   .\scripts\demo.ps1 -Attack A5
 #   .\scripts\demo.ps1 -Attack A7
+#   conhost powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Attack A5 -Seconds 12
+#       timed instead of Enter, with the windows side by side (for a screen recording)
 # Press Enter to go to the next step. The server (and Mallory) get their own window.
 # It works in runtime\demo_<attack>, so your normal keys in runtime\ are not touched.
 param(
     [Parameter(Mandatory)][ValidateSet("A5", "A7")][string]$Attack,
+    [int]$Seconds = 0,     # wait this long between steps instead of for Enter
     [switch]$Auto          # no pauses, for a quick check
 )
 $root = Split-Path $PSScriptRoot -Parent
@@ -14,18 +17,32 @@ $work = Join-Path $root "runtime\demo_$Attack"
 $oldPath = $env:PYTHONPATH
 $windows = @{}
 
+# Puts the current console window at a part of the screen (fractions), above other windows.
+function Set-Place($x, $y, $w, $h) {
+    Add-Type -Namespace Demo -Name Win -MemberDefinition @"
+[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+[DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+"@
+    $sw = [Demo.Win]::GetSystemMetrics(0); $sh = [Demo.Win]::GetSystemMetrics(1)
+    [void][Demo.Win]::SetWindowPos([Demo.Win]::GetConsoleWindow(), [IntPtr](-1),
+        [int]($sw * $x), [int]($sh * $y), [int]($sw * $w), [int]($sh * $h), 0x40)
+}
+
 function Show-Line($line) {
     $text = "$line"
     if ($text -match "sent encrypted frame|keys derived|connection from|closed the connection|^M\d .*(handshake: |connected to)") { return }
-    if ($text.Length -gt 230) { $text = $text.Substring(0, 230) + "..." }
     $color = "Gray"
     if ($text -match "WEAK|WITHOUT ANY|NOT CHECKED|NO signature") { $color = "Yellow" }
     if ($text -match "VAULT OPENED|result:") { $color = "Green" }
     if ($text -match "DID NOT OPEN|FAILED|REJECTED|CHEAT|A7:") { $color = "Red" }
+    $max = if ($color -eq "Gray") { 110 } else { 230 }
+    if ($text.Length -gt $max) { $text = $text.Substring(0, $max) + "..." }
     Write-Host $text -ForegroundColor $color
 }
 function Wait-Enter($text) {
     if ($Auto) { return }
+    if ($Seconds) { Start-Sleep -Seconds $Seconds; return }
     Write-Host ""; Read-Host "[Enter] $text" | Out-Null
 }
 function Write-Step($title, $lines) {
@@ -39,12 +56,16 @@ function Start-Window($title, $arguments, $port) {
         "function Show-Line {"
         ${function:Show-Line}.ToString()
         "}"
+        "function Set-Place {"
+        ${function:Set-Place}.ToString()
+        "}"
+        $(if ($Seconds) { "Set-Place $($places[$title])" })
         "Write-Host '$title : python -m $arguments' -ForegroundColor Cyan"
         "cmd /c '`"$py`" -u -m $arguments 2>&1' | ForEach-Object { Show-Line `$_ }"
     ) | Set-Content -Encoding utf8 $file
     Write-Host "`n[$title window] python -m $arguments" -ForegroundColor DarkCyan
-    $script:windows[$title] = Start-Process powershell -PassThru -WorkingDirectory $work `
-        -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -File `"$file`""
+    $script:windows[$title] = Start-Process conhost -PassThru -WorkingDirectory $work `
+        -ArgumentList "powershell -NoProfile -NoExit -ExecutionPolicy Bypass -File `"$file`""
     foreach ($try in 1..40) {
         if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { return }
         Start-Sleep -Milliseconds 500
@@ -75,6 +96,10 @@ function Show-Code($file, $pattern, $after) {
         ForEach-Object { "$($_.LineNumber): $($_.Line)"; $_.Context.PostContext } |
         ForEach-Object { Write-Host "  $_" -ForegroundColor White }
 }
+
+$places = if ($Attack -eq "A5") { @{ SERVER = "0.5 0 0.5 0.95" } }
+          else { @{ SERVER = "0.5 0 0.5 0.55"; MALLORY = "0.5 0.55 0.5 0.4" } }
+if ($Seconds) { Set-Place 0 0 0.5 0.95; $Host.UI.RawUI.WindowTitle = "DEMO $Attack" }
 
 if (Get-NetTCPConnection -State Listen -LocalPort 5050, 6000 -ErrorAction SilentlyContinue) {
     Write-Host "Port 5050 or 6000 is in use: stop the running server or Mallory first."; exit 1
