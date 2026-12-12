@@ -7,6 +7,7 @@ signed requests over the encrypted channel.
             spend 50 pizza      signed request
             tamper 50 pizza     sign, then change the amount (server must reject)
             replay              resend the last signed request (server must reject)
+            propose 50 pizza    open a vote; also: vote 1 yes, close 1, status 1
             quit
     python -m treasury.member --name M1 --do "spend 50 pizza" --do quit
         the same, but runs the given commands and exits (for scripted runs)
@@ -25,6 +26,7 @@ from .logging_utils import get_logger
 from .login import (make_commitment, make_interactive_response, make_noninteractive_response,
                     register_login_secret)
 from .requests import sign_request
+from .vote_ops import MEMBER_COMMANDS, run_vote_command
 
 
 def short(value) -> str:
@@ -136,7 +138,10 @@ class Member:
             reply = self.call({"type": "request", **self.last_request})
             self.log.info("replayed seq %d: server says %s", self.last_request["seq"], reply)
             return True
+        if run_vote_command(self, words):
+            return True
         print("commands: spend <amount> <reason> | tamper <amount> <reason> | replay | quit")
+        print("votes:    " + MEMBER_COMMANDS)
         return True
 
 
