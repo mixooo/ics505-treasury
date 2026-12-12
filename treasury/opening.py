@@ -5,13 +5,13 @@ Opening it needs D = c1^s = h^r. No one knows s, so instead:
 
 1. Member i (share s_i) sends its decryption share  d_i = c1^(s_i) mod p
    together with a Chaum-Pedersen proof that it used the SAME s_i that is
-   behind its public verification key Y_i = g^(s_i):
-       pick fresh random w,  A = g^w,  B = c1^w
-       e = H("dec-share", i, Y_i, c1, d_i, A, B)        (GROUP enters through H)
+   behind its public verification key h_i = g^(s_i)   (Milestone 2, steps 5-6):
+       pick fresh random w,  T_1 = g^w,  T_2 = c1^w
+       e = H("dec", i, c_1, h_i, d_i, T_1, T_2)          (GROUP enters through H)
        z = w + e * s_i  mod q
    Verifier checks both equations:
-       g^z  == A * Y_i^e   (mod p)
-       c1^z == B * d_i^e   (mod p)
+       g^z  == T_1 * h_i^e   (mod p)
+       c1^z == T_2 * d_i^e   (mod p)
    Why it works: g^z = g^w * (g^s_i)^e and c1^z = c1^w * (c1^s_i)^e.
    A cheater who sends d_i = c1^x with x != s_i cannot answer: one z would
    have to satisfy both equations for two different logarithms.
@@ -28,46 +28,45 @@ from .login import is_group_element
 from .sharing import lagrange_coefficient, verification_key
 
 
-def proof_challenge(member_index: int, Y: int, c1: int, d: int, A: int, B: int, q: int) -> int:
-    """e = H("dec-share", i, Y_i, c1, d_i, A, B) mod q.
-    TODO(check against the Milestone 2 handout): label and order of the values."""
-    return H("dec-share", member_index, Y, c1, d, A, B, q=q)
+def proof_challenge(member_index: int, c1: int, h_i: int, d: int, T1: int, T2: int, q: int) -> int:
+    """e = H("dec", i, c_1, h_i, d_i, T_1, T_2) mod q, exactly as in the Milestone 2 handout."""
+    return H("dec", member_index, c1, h_i, d, T1, T2, q=q)
 
 
 def make_decryption_share(share: int, member_index: int, c1: int, p: int, q: int, g: int,
                           commitments: list[int]) -> dict:
-    """Member side: d_i = c1^(s_i) plus the equality-of-discrete-logs proof (A, B, z)."""
+    """Member side: d_i = c1^(s_i) plus the equality-of-discrete-logs proof (T1, T2, z)."""
     if not is_group_element(c1, p, q):
         raise ValueError("c1 is not a group element; refusing to use my share on it")
-    Y = verification_key(member_index, commitments, p, q)
+    h_i = verification_key(member_index, commitments, p, q)
     d = pow(c1, share, p)
     w = secrets.randbelow(q - 1) + 1
-    A, B = pow(g, w, p), pow(c1, w, p)
-    e = proof_challenge(member_index, Y, c1, d, A, B, q)
+    T1, T2 = pow(g, w, p), pow(c1, w, p)
+    e = proof_challenge(member_index, c1, h_i, d, T1, T2, q)
     z = (w + e * share) % q
-    return {"index": member_index, "d": d, "A": A, "B": B, "z": z}
+    return {"index": member_index, "d": d, "T1": T1, "T2": T2, "z": z}
 
 
 def verify_decryption_share(dec_share: dict, c1: int, commitments: list[int],
                             p: int, q: int, g: int) -> tuple[bool, str]:
     """Verifier side: check group elements and both proof equations. Returns (ok, reason)."""
     try:
-        i, d, A, B, z = (dec_share[k] for k in ("index", "d", "A", "B", "z"))
+        i, d, T1, T2, z = (dec_share[k] for k in ("index", "d", "T1", "T2", "z"))
     except (KeyError, TypeError):
         return False, "missing decryption proof"
     if not (isinstance(i, int) and i >= 1):
         return False, "bad member index"
-    for name, value in (("c1", c1), ("d", d), ("A", A), ("B", B)):
+    for name, value in (("c1", c1), ("d", d), ("T1", T1), ("T2", T2)):
         if not is_group_element(value, p, q):
             return False, f"{name} is not a group element"
     if not (isinstance(z, int) and 0 <= z < q):
         return False, "z out of range"
-    Y = verification_key(i, commitments, p, q)
-    e = proof_challenge(i, Y, c1, d, A, B, q)
-    if pow(g, z, p) != A * pow(Y, e, p) % p:
-        return False, "proof equation g^z = A*Y^e fails"
-    if pow(c1, z, p) != B * pow(d, e, p) % p:
-        return False, "proof equation c1^z = B*d^e fails"
+    h_i = verification_key(i, commitments, p, q)
+    e = proof_challenge(i, c1, h_i, d, T1, T2, q)
+    if pow(g, z, p) != T1 * pow(h_i, e, p) % p:
+        return False, "proof FAILED: g^z != T1*h_i^e"
+    if pow(c1, z, p) != T2 * pow(d, e, p) % p:
+        return False, "proof FAILED: c1^z != T2*d_i^e"
     return True, "proof OK"
 
 

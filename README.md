@@ -140,8 +140,10 @@ python -m treasury.server
 python -m treasury.member --name M2 --do check-share --do quit
 ```
 
-**Open the vault with any t members** (server log: `VAULT OPENED by ...`; the
-file is saved to `runtime/data/server/vault_opened.txt`):
+**Open the vault with any t members.** `open-vault` first sends the signed
+open request (handout step 5), then the member's decryption share with its
+proof. Server log: `VAULT OPENED by ...`; the file is saved to
+`runtime/data/server/vault_opened.txt`.
 
 ```powershell
 python -m treasury.member --name M1 --do open-vault --do quit
@@ -171,30 +173,37 @@ python -m treasury.server --n 7
 
 ### Attack A5 — cheating member (mandatory)
 
-Goal: a member sends a false decryption share `d_2 = c1^(s_2+1)` so the vault
-(or a vote total) decrypts to garbage. Weakness: `--weak no-proof` makes the
-server accept decryption shares without checking the Chaum-Pedersen proof.
+1. **Goal and weakness.** M3 wants the opening to fail without being caught.
+   `--weak no-proof`: members send `d_i` without a proof and the server accepts
+   it unchecked.
+2. **Weak run** (server and members with `--weak no-proof`):
 
 ```powershell
-# 1. weak: the cheat is accepted and the vault does not open
 python -m treasury.server --weak no-proof
-python -m treasury.member --name M1 --do open-vault --do quit
-python -m treasury.member --name M2 --do cheat-vault --do quit
-python -m treasury.member --name M3 --do open-vault --do quit
-#    server: "ACCEPTED WITHOUT CHECKING THE PROOF", "VAULT DID NOT OPEN"
-
-# 2. secure (Ctrl+C, restart without --weak): the cheat is rejected, M4 completes
-python -m treasury.server
-python -m treasury.member --name M1 --do open-vault --do quit
-python -m treasury.member --name M2 --do cheat-vault --do quit
-python -m treasury.member --name M3 --do open-vault --do quit
-python -m treasury.member --name M4 --do open-vault --do quit
-#    server: "proof equation g^z = A*Y^e fails", "REJECTED", "VAULT OPENED by M1, M3, M4"
+python -m treasury.member --name M1 --weak no-proof --do open-vault --do quit
+python -m treasury.member --name M2 --weak no-proof --do open-vault --do quit
+python -m treasury.member --name M3 --weak no-proof --do cheat-vault --do quit
 ```
 
-The check is `verify_decryption_share` in `treasury/opening.py`
-(`g^z = A*Y_i^e` and `c1^z = B*d_i^e`, with `e = H("dec-share", i, Y_i, c1, d_i, A, B)`),
-called from `handle_dec_share` in `treasury/vault_ops.py`.
+3. **Damage.** M3 sends `d_3 * g` instead of `d_3`. Server: `ACCEPTED WITHOUT ANY
+   PROOF` for all three, then `VAULT DID NOT OPEN`; nothing says who cheated.
+4. **Secure run** (Ctrl+C, restart everything without `--weak`):
+
+```powershell
+python -m treasury.server
+python -m treasury.member --name M1 --do open-vault --do quit
+python -m treasury.member --name M2 --do open-vault --do quit
+python -m treasury.member --name M3 --do cheat-vault --do quit
+python -m treasury.member --name M4 --do open-vault --do quit
+```
+
+   Server: `decryption share from M3 ... proof FAILED: g^z != T1*h_i^e, rejected`,
+   then `VAULT OPENED by M1, M2, M4`. The check is `verify_decryption_share` in
+   `treasury/opening.py` (`g^z = T_1 * h_i^e` and `c_1^z = T_2 * d_i^e`, with
+   `e = H("dec", i, c_1, h_i, d_i, T_1, T_2)`), called from `handle_dec_share`
+   in `treasury/vault_ops.py`.
+
+The same works for a vote total: `--do "cheat <vote>"` instead of `cheat-vault`.
 
 ## 7. Milestone 3 — private spending vote and attack A7
 

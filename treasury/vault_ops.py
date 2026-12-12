@@ -1,9 +1,10 @@
 """Milestone 2: threshold opening as signed requests over the secure channel.
 
 Server operations (registered with @op in server.py):
-    complaint  {index, reason}          a member reports that its share is wrong
-    dec-target {target}                 c1 to decrypt: "vault" or a closed vote number
-    dec-share  {target, index, d, A, B, z}
+    complaint    {index, reason}        a member reports that its share is wrong
+    open-request {}                     a member asks to open the vault (handout step 5)
+    dec-target   {target}               c1 to decrypt: "vault" or a closed vote number
+    dec-share    {target, index, d, T1, T2, z}
                                         one decryption share with its proof
 
 Targets are "vault" (the encrypted treasure) or the number of a closed vote
@@ -11,16 +12,17 @@ Targets are "vault" (the encrypted treasure) or the number of a closed vote
 server combines them to D = c1^s and opens the vault, or hands D to
 vote_ops.finish_vote. s itself is never computed.
 
-Attack A5 (mandatory): with --weak no-proof the server skips the proof check,
-so one cheating member makes the opening fail. In secure mode the cheating
-share is rejected and any other honest member can complete the opening.
+Attack A5 (mandatory): with --weak no-proof members send d_i without a proof
+and the server accepts it unchecked, so M3 sending d_3 * g makes the opening
+fail and nobody can tell who cheated. In secure mode M3's proof fails, its
+share is rejected and any other honest member completes the opening.
 
 Member commands:
     check-share         verify my share against the founder's commitments
                         (sends a signed complaint and refuses to take part if it fails)
-    open-vault          send my decryption share for the vault
+    open-vault          ask to open the vault (signed request) and send my decryption share
     decrypt <vote>      send my decryption share for the encrypted total of a vote
-    cheat-vault         A5 demo: send a WRONG share for the vault (with a proof for the wrong value)
+    cheat-vault         A5 demo: send d_i * g instead of d_i for the vault
     cheat <vote>        the same for a vote
 """
 import json
@@ -91,8 +93,14 @@ def _label(target) -> str:
     return "vault" if target == "vault" else f"vote #{target}"
 
 
+PROOF_FIELDS = ("T1", "T2", "z")
+
+
 def _to_ints(share: dict) -> dict:
-    return {"index": share["index"], **{k: int(share[k], 16) for k in ("d", "A", "B", "z")}}
+    """Hex strings to ints; the proof fields are optional here (weak mode sends none)."""
+    out = {"index": share["index"], "d": int(share["d"], 16)}
+    out.update({k: int(share[k], 16) for k in PROOF_FIELDS if k in share})
+    return out
 
 
 # ---------------------------------------------------------------- server operations
@@ -107,6 +115,19 @@ def handle_complaint(server, member, body, log):
     _save_state(server, state)
     log.info("COMPLAINT (signed) from %s: %s; the founder's setup must be checked", member, reason)
     return {"ok": True, "recorded": True}
+
+
+def handle_open_request(server, member, body, log):
+    state = _load_state(server)
+    if state.get("open_requested_by"):
+        log.info("%s asks to open the vault: an opening requested by %s is already running",
+                 member, state["open_requested_by"])
+    else:
+        state["open_requested_by"] = member
+        _save_state(server, state)
+        log.info("OPEN REQUEST (signed) from %s: members may now send decryption shares for the vault",
+                 member)
+    return {"ok": True, "requested_by": state["open_requested_by"]}
 
 
 def handle_target(server, member, body, log):
@@ -126,30 +147,43 @@ def handle_dec_share(server, member, body, log):
     try:
         share = _to_ints(body)
     except (KeyError, TypeError, ValueError):
-        share = None                              # missing proof values
+        raise ValueError("decryption share is malformed")
 
     commitments, t, _ = load_commitments(server.founder_public_key)
     c1 = _target_c1(server, target)
     state = _load_state(server)
+    if target == "vault" and not state.get("open_requested_by"):
+        raise ValueError("nobody has asked to open the vault (send open-request first)")
     pending = state["pending"].setdefault(key, [])
+    if "no-proof" not in server.weak:
+        # shares left over from a weak-mode run were never checked: re-check them now
+        kept = [s for s in pending
+                if verify_decryption_share(_to_ints(s), c1, commitments, P, Q, G)[0]]
+        for s in pending:
+            if s not in kept:
+                log.info("dropping unchecked share of M%s for %s left from a weak run",
+                         s["index"], _label(target))
+        pending[:] = kept
     if any(s["index"] == index for s in pending):
         raise ValueError(f"{member} already sent a decryption share for {target}")
 
     if "no-proof" in server.weak:
-        if share is None:
-            raise ValueError("decryption share is malformed")
-        log.info("decryption share from %s for %s: d=%s ACCEPTED WITHOUT CHECKING THE PROOF "
+        if not is_group_element(share["d"], P, Q):
+            raise ValueError("d is not a group element")
+        log.info("decryption share from %s for %s: d=%s ACCEPTED WITHOUT ANY PROOF "
                  "(--weak no-proof)", member, _label(target), short(share["d"]))
     else:
-        if share is None:
-            raise ValueError("missing decryption proof")
+        if not all(k in share for k in PROOF_FIELDS):
+            log.info("decryption share from %s for %s: d=%s has NO proof, rejected",
+                     member, _label(target), short(share["d"]))
+            raise ValueError("decryption share REJECTED: missing decryption proof")
         ok, reason = verify_decryption_share(share, c1, commitments, P, Q, G)
-        Y = verification_key(index, commitments, P, Q)
-        log.info("decryption share from %s for %s: d=%s A=%s B=%s z=%s Y=%s: %s",
-                 member, _label(target), short(share["d"]), short(share["A"]), short(share["B"]),
-                 short(share["z"]), short(Y), reason)
+        h_i = verification_key(index, commitments, P, Q)
+        log.info("decryption share from %s for %s: d=%s T1=%s T2=%s z=%s h_%d=%s: %s%s",
+                 member, _label(target), short(share["d"]), short(share["T1"]),
+                 short(share["T2"]), short(share["z"]), index, short(h_i), reason,
+                 "" if ok else ", rejected")
         if not ok:
-            _save_state(server, state)
             raise ValueError(f"decryption share REJECTED: {reason}")
 
     pending.append({k: (v if k == "index" else format(v, "x")) for k, v in share.items()})
@@ -161,6 +195,8 @@ def handle_dec_share(server, member, body, log):
 
     chosen = [_to_ints(s) for s in pending]
     del state["pending"][key]                     # next opening starts a fresh round
+    if target == "vault":
+        state.pop("open_requested_by", None)
     _save_state(server, state)
     D = combine_decryption_shares(chosen, P, Q)
     who = ", ".join(f"M{s['index']}" for s in chosen)
@@ -174,7 +210,7 @@ def handle_dec_share(server, member, body, log):
                      "so D is wrong (a decryption share was false)", who)
             return {"ok": True, "opened": False}
         (program_dir(server.name) / "vault_opened.txt").write_bytes(plaintext)
-        log.info("VAULT OPENED by %s: %d bytes, saved to %s; first line: %s", who,
+        log.info("m = c2 * D^(-1), file key = HKDF(m): VAULT OPENED by %s: %d bytes, saved to %s; first line: %s", who,
                  len(plaintext), program_dir(server.name) / "vault_opened.txt",
                  plaintext.decode("utf-8", "replace").splitlines()[0] if plaintext else "")
         return {"ok": True, "opened": True, "by": who}
@@ -188,6 +224,7 @@ def handle_dec_share(server, member, body, log):
 def register_operations(op) -> None:
     """Called by server.py with its @op decorator."""
     op("complaint")(handle_complaint)
+    op("open-request")(handle_open_request)
     op("dec-target")(handle_target)
     op("dec-share")(handle_dec_share)
 
@@ -204,8 +241,8 @@ def check_my_share(member) -> bool:
     commitments, t, n = load_commitments(member.founder_public_key)
     index, share = load_my_share(member)
     ok = index == _index_of(member.name) and verify_share(share, index, commitments, P, Q, G)
-    member.log.info("share check: g^s_%d vs C_0*C_1^%d*...: %s (t=%d, n=%d, Y_%d=%s)",
-                    index, index, "OK" if ok else "FAILED", t, n, index,
+    member.log.info("share check: g^s_%d = h_%d = C_0*C_1^%d*...: %s (t=%d, n=%d, h_%d=%s)",
+                    index, index, index, "OK" if ok else "FAILED", t, n, index,
                     short(verification_key(index, commitments, P, Q)))
     refuse_file = program_dir(member.name) / f"{member.name}.refuse"
     if ok:
@@ -224,21 +261,30 @@ def send_decryption_share(member, target, cheat: bool = False) -> dict:
     commitments, _, _ = load_commitments(member.founder_public_key)
     index, share = load_my_share(member)
     if target == "vault":                         # read c1 from the public vault file
+        reply = member.send_request("open-request", {})
+        if not reply.get("ok"):
+            return reply
         c1 = vault_c1(load_vault(PUBLIC_DIR / "vault.json"), P, Q)
     else:
         reply = member.send_request("dec-target", {"target": target})
         if not reply.get("ok"):
             return reply
         c1 = int(reply["c1"], 16)
-    if cheat:
-        member.log.info("CHEAT (A5 demo): using a wrong exponent s_%d+1 instead of my share", index)
-        share = (share + 1) % Q
     dec = make_decryption_share(share, index, c1, P, Q, G, commitments)
     del share
-    member.log.info("decryption share for %s: c1=%s d=%s, proof A=%s B=%s z=%s", target,
-                    short(c1), short(dec["d"]), short(dec["A"]), short(dec["B"]), short(dec["z"]))
-    body = {"target": target, "index": index,
-            **{k: format(dec[k], "x") for k in ("d", "A", "B", "z")}}
+    if cheat:
+        member.log.info("CHEAT (A5 demo): sending d_%d * g = %s instead of d_%d = %s",
+                        index, short(dec["d"] * G % P), index, short(dec["d"]))
+        dec["d"] = dec["d"] * G % P
+    fields = ("d",) if "no-proof" in member.weak else ("d",) + PROOF_FIELDS
+    if "no-proof" in member.weak:
+        member.log.info("decryption share for %s: c1=%s d=%s, NO proof (--weak no-proof)",
+                        _label(target), short(c1), short(dec["d"]))
+    else:
+        member.log.info("decryption share for %s: c1=%s d=%s, proof T1=%s T2=%s z=%s",
+                        _label(target), short(c1), short(dec["d"]), short(dec["T1"]),
+                        short(dec["T2"]), short(dec["z"]))
+    body = {"target": target, "index": index, **{k: format(dec[k], "x") for k in fields}}
     return member.send_request("dec-share", body)
 
 

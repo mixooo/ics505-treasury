@@ -2,17 +2,18 @@
 
 Hybrid encryption, so a whole file can be locked under the treasury key h = g^s:
 
-  1. Vault key material: a random group element K = g^k  (k random in [1, q-1]).
-  2. ElGamal-encrypt K under h:   c1 = g^r,  c2 = K * h^r  (mod p)   (fresh random r)
-  3. File key = HKDF-SHA256(K) -> 32 bytes;  AES-256-GCM encrypts the file.
+  1. Vault key material: a random group element m = g^u  (u random in [1, q-1]).
+  2. ElGamal-encrypt m under h:   c1 = g^r,  c2 = m * h^r  (mod p)   (fresh random r)
+  3. File key = HKDF-SHA256(m) -> 32 bytes;  AES-256-GCM encrypts the file.
      GROUP is in the HKDF info and in the GCM associated data, so a vault made
      for another group (or with c1/c2 swapped) does not open.
 
 Opening needs D = c1^s, which only t members together can produce (opening.py):
-     K = c2 / D,  file key = HKDF(K),  AES-GCM decrypt (which also detects tampering).
+     m = c2 * D^(-1),  file key = HKDF(m),  AES-GCM decrypt (which also detects tampering).
 
-TODO(check against the Milestone 2 handout): HKDF salt/info, encoding of K,
-the AES-GCM associated data and the vault file layout.
+The handout fixes m, c1, c2 and "HKDF + AES-256-GCM". Our choices for what it leaves
+open: HKDF-SHA256, no salt, info "ICS505|GROUP|vault-key", input m as 256 big-endian
+bytes; 12-byte random GCM nonce; associated data ["vault", GROUP, c1, c2].
 """
 import json
 import secrets
@@ -31,9 +32,9 @@ def _element_bytes(x: int, p: int) -> bytes:
     return x.to_bytes((p.bit_length() + 7) // 8, "big")
 
 
-def file_key(K: int, p: int) -> bytes:
+def file_key(m: int, p: int) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
-                info=f"ICS505|{GROUP}|vault-key".encode()).derive(_element_bytes(K, p))
+                info=f"ICS505|{GROUP}|vault-key".encode()).derive(_element_bytes(m, p))
 
 
 def _aad(c1: int, c2: int) -> bytes:
@@ -42,16 +43,16 @@ def _aad(c1: int, c2: int) -> bytes:
 
 
 def create_vault(plaintext: bytes, h: int, p: int, q: int, g: int) -> dict:
-    """Founder side. Returns the public vault record; k, r and K are not kept."""
+    """Founder side. Returns the public vault record; u, r and m are not kept."""
     if not is_group_element(h, p, q):
         raise ValueError("treasury public key h is not a group element")
-    k = secrets.randbelow(q - 1) + 1
-    K = pow(g, k, p)
+    u = secrets.randbelow(q - 1) + 1
+    m = pow(g, u, p)
     r = secrets.randbelow(q - 1) + 1
-    c1, c2 = pow(g, r, p), K * pow(h, r, p) % p
+    c1, c2 = pow(g, r, p), m * pow(h, r, p) % p
     nonce = secrets.token_bytes(12)
-    ciphertext = AESGCM(file_key(K, p)).encrypt(nonce, plaintext, _aad(c1, c2))
-    del k, K, r                                 # temporary secrets: not stored anywhere
+    ciphertext = AESGCM(file_key(m, p)).encrypt(nonce, plaintext, _aad(c1, c2))
+    del u, m, r                                 # temporary secrets: not stored anywhere
     return {"group": GROUP, "c1": format(c1, "x"), "c2": format(c2, "x"),
             "nonce": nonce.hex(), "ciphertext": ciphertext.hex()}
 
@@ -70,8 +71,8 @@ def open_vault(vault: dict, D: int, p: int) -> bytes:
     Raises cryptography.exceptions.InvalidTag if D is wrong or the vault was changed.
     """
     c1, c2 = int(vault["c1"], 16), int(vault["c2"], 16)
-    K = c2 * pow(D, -1, p) % p
-    return AESGCM(file_key(K, p)).decrypt(bytes.fromhex(vault["nonce"]),
+    m = c2 * pow(D, -1, p) % p
+    return AESGCM(file_key(m, p)).decrypt(bytes.fromhex(vault["nonce"]),
                                           bytes.fromhex(vault["ciphertext"]), _aad(c1, c2))
 
 

@@ -37,9 +37,14 @@ def all_dec_shares(shares, commitments, c1, p=P, q=Q, g=G):
 
 
 def cheating_share(shares, commitments, c1, i, p=P, q=Q, g=G):
-    """Member i uses a wrong exponent and makes a proof for that wrong value."""
-    fake = make_decryption_share((shares[i - 1] + 1) % q, i, c1, p, q, g, commitments)
-    return fake
+    """A5 as in the handout: member i sends d_i * g instead of d_i."""
+    honest = make_decryption_share(shares[i - 1], i, c1, p, q, g, commitments)
+    return dict(honest, d=honest["d"] * g % p)
+
+
+def wrong_exponent_share(shares, commitments, c1, i, p=P, q=Q, g=G):
+    """A smarter cheater: a wrong exponent with a proof made for that wrong value."""
+    return make_decryption_share((shares[i - 1] + 1) % q, i, c1, p, q, g, commitments)
 
 
 def test_honest_shares_verify():
@@ -70,15 +75,16 @@ def test_two_members_cannot_open():
 
 
 def test_cheater_rejected_and_replaced():
-    """A5 secure mode: M2 cheats, the server rejects it and uses M4 instead."""
+    """A5 secure mode: M3 sends d_3*g, the server rejects it and uses M4 instead."""
     s, shares, commitments, h = setup()
     c1, _ = encrypt(pow(G, 3, P), h)
     honest = all_dec_shares(shares, commitments, c1)
-    offered = [honest[0], cheating_share(shares, commitments, c1, 2), honest[2], honest[3]]
-    ok, reason = verify_decryption_share(offered[1], c1, commitments, P, Q, G)
-    assert not ok
+    offered = [honest[0], honest[1], cheating_share(shares, commitments, c1, 3), honest[3]]
+    for cheat in (offered[2], wrong_exponent_share(shares, commitments, c1, 3)):
+        ok, reason = verify_decryption_share(cheat, c1, commitments, P, Q, G)
+        assert not ok and "proof FAILED" in reason
     chosen = select_shares(offered, c1, commitments, 3, P, Q, G)
-    assert [d["index"] for d in chosen] == [1, 3, 4]
+    assert [d["index"] for d in chosen] == [1, 2, 4]
     assert combine_decryption_shares(chosen, P, Q) == pow(c1, s, P)
 
 
@@ -87,7 +93,7 @@ def test_weak_mode_accepts_cheater_and_gets_wrong_result():
     s, shares, commitments, h = setup()
     c1, _ = encrypt(pow(G, 3, P), h)
     honest = all_dec_shares(shares, commitments, c1)
-    offered = [honest[0], cheating_share(shares, commitments, c1, 2), honest[2]]
+    offered = [honest[0], honest[1], cheating_share(shares, commitments, c1, 3)]
     chosen = select_shares(offered, c1, commitments, 3, P, Q, G, check_proofs=False)
     assert combine_decryption_shares(chosen, P, Q) != pow(c1, s, P)
 

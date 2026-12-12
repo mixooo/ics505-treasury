@@ -39,14 +39,19 @@ def world(tmp_path, monkeypatch):
             "founder": founder}
 
 
-def body_for(world, i, cheat=False):
-    s_i = (world["shares"][i - 1] + (1 if cheat else 0)) % Q
-    d = make_decryption_share(s_i, i, world["c1"], P, Q, G, world["commitments"])
-    return {"target": "vault", "index": i, **{k: format(d[k], "x") for k in ("d", "A", "B", "z")}}
+def body_for(world, i, cheat=False, proof=True):
+    d = make_decryption_share(world["shares"][i - 1], i, world["c1"], P, Q, G, world["commitments"])
+    if cheat:
+        d["d"] = d["d"] * G % P                   # A5: d_i * g instead of d_i
+    fields = ("d", "T1", "T2", "z") if proof else ("d",)
+    return {"target": "vault", "index": i, **{k: format(d[k], "x") for k in fields}}
 
 
-def server(weak=()):
-    return server_module.TreasuryServer("server", 5, set(weak), LOG)
+def server(weak=(), request_open=True):
+    srv = server_module.TreasuryServer("server", 5, set(weak), LOG)
+    if request_open:
+        vault_ops.handle_open_request(srv, "M1", {}, LOG)
+    return srv
 
 
 def test_three_members_open_the_vault_twice(world):
@@ -57,6 +62,7 @@ def test_three_members_open_the_vault_twice(world):
     opened = keys.program_dir("server") / "vault_opened.txt"
     assert opened.read_bytes() == TREASURE
     opened.unlink()
+    vault_ops.handle_open_request(srv, "M2", {}, LOG)
     for m in (2, 4):
         vault_ops.handle_dec_share(srv, f"M{m}", body_for(world, m), LOG)
     assert vault_ops.handle_dec_share(srv, "M5", body_for(world, 5), LOG)["opened"]
@@ -66,17 +72,24 @@ def test_three_members_open_the_vault_twice(world):
 def test_A5_secure_rejects_cheater_and_continues(world):
     srv = server()
     vault_ops.handle_dec_share(srv, "M1", body_for(world, 1), LOG)
-    with pytest.raises(ValueError, match="REJECTED"):
-        vault_ops.handle_dec_share(srv, "M2", body_for(world, 2, cheat=True), LOG)
-    vault_ops.handle_dec_share(srv, "M3", body_for(world, 3), LOG)
+    vault_ops.handle_dec_share(srv, "M2", body_for(world, 2), LOG)
+    with pytest.raises(ValueError, match="proof FAILED"):
+        vault_ops.handle_dec_share(srv, "M3", body_for(world, 3, cheat=True), LOG)
     assert vault_ops.handle_dec_share(srv, "M4", body_for(world, 4), LOG)["opened"]
 
 
 def test_A5_weak_mode_lets_cheater_break_the_opening(world):
     srv = server(weak={"no-proof"})
-    vault_ops.handle_dec_share(srv, "M1", body_for(world, 1), LOG)
-    vault_ops.handle_dec_share(srv, "M2", body_for(world, 2, cheat=True), LOG)
-    assert vault_ops.handle_dec_share(srv, "M3", body_for(world, 3), LOG) == {"ok": True, "opened": False}
+    vault_ops.handle_dec_share(srv, "M1", body_for(world, 1, proof=False), LOG)
+    vault_ops.handle_dec_share(srv, "M2", body_for(world, 2, proof=False), LOG)
+    assert vault_ops.handle_dec_share(srv, "M3", body_for(world, 3, cheat=True, proof=False),
+                                      LOG) == {"ok": True, "opened": False}
+
+
+def test_shares_need_an_open_request(world):
+    srv = server(request_open=False)
+    with pytest.raises(ValueError, match="open-request"):
+        vault_ops.handle_dec_share(srv, "M1", body_for(world, 1), LOG)
 
 
 def test_duplicate_wrong_index_and_missing_proof_rejected(world):
@@ -86,9 +99,8 @@ def test_duplicate_wrong_index_and_missing_proof_rejected(world):
         vault_ops.handle_dec_share(srv, "M1", body_for(world, 1), LOG)
     with pytest.raises(ValueError, match="index"):
         vault_ops.handle_dec_share(srv, "M2", body_for(world, 3), LOG)
-    no_proof = {k: v for k, v in body_for(world, 2).items() if k not in ("A", "B", "z")}
     with pytest.raises(ValueError, match="missing decryption proof"):
-        vault_ops.handle_dec_share(srv, "M2", no_proof, LOG)
+        vault_ops.handle_dec_share(srv, "M2", body_for(world, 2, proof=False), LOG)
 
 
 def test_complaint_is_recorded(world):
@@ -98,3 +110,12 @@ def test_complaint_is_recorded(world):
     assert state["complaints"] == [{"member": "M2", "reason": "bad share"}]
     with pytest.raises(ValueError):
         vault_ops.handle_complaint(srv, "M2", {"index": 3, "reason": "not mine"}, LOG)
+
+
+def test_secure_restart_drops_unchecked_weak_shares(world):
+    weak = server(weak={"no-proof"})
+    vault_ops.handle_dec_share(weak, "M3", body_for(world, 3, cheat=True, proof=False), LOG)
+    secure = server()
+    vault_ops.handle_dec_share(secure, "M1", body_for(world, 1), LOG)
+    vault_ops.handle_dec_share(secure, "M2", body_for(world, 2), LOG)
+    assert vault_ops.handle_dec_share(secure, "M4", body_for(world, 4), LOG)["opened"]

@@ -9,8 +9,9 @@ Milestone 2 part (Person 2): after the certificates, the founder
   - publishes the signed commitments C_j = g^a_j (runtime/public/commitments.json;
     C_0 = g^s is the treasury public key h used by the vault and by the vote),
   - hands share s_i = f(i) to member Mi (runtime/data/Mi/Mi.share),
-  - encrypts the treasure file into runtime/public/vault.json,
-  - and then forgets s, the coefficients and the shares.
+  - picks u, m = g^u, encrypts m as (c1, c2) = (g^r, m*h^r) and the treasure file
+    with AES-256-GCM under HKDF(m) into runtime/public/vault.json,
+  - and then erases s, a_1..a_{t-1}, u and r (and the shares).
 """
 import argparse
 import json
@@ -50,8 +51,8 @@ def setup_treasury(log, t: int, n: int, treasure: Path | None) -> None:
         name = f"M{i}"
         (program_dir(name) / f"{name}.share").write_text(
             json.dumps({"index": i, "share": format(s_i, "x")}), encoding="ascii")
-        log.info("handed share to %s; its public verification key Y_%d = %s",
-                 name, i, short(verification_key(i, commitments, P, Q)))
+        log.info("handed share to %s (file only for %s); its verification key h_%d = %s",
+                 name, name, i, short(verification_key(i, commitments, P, Q)))
 
     plaintext = treasure.read_bytes() if treasure else DEFAULT_TREASURE
     vault = create_vault(plaintext, commitments[0], P, Q, G)
@@ -61,8 +62,8 @@ def setup_treasury(log, t: int, n: int, treasure: Path | None) -> None:
 
     # The founder must not keep the secret or any temporary setup value.
     del s, coefficients, shares, plaintext
-    log.info("founder erased s, the polynomial coefficients and all shares; "
-             "only the public commitments and the encrypted vault remain")
+    log.info("founder erased s, a_1..a_%d, u, r and all shares; "
+             "only the public commitments and the encrypted vault remain", t - 1)
 
 
 def issue_certificates(log, n: int, expires: str) -> None:
