@@ -1,0 +1,60 @@
+mallory  13:27:57  attack A1 (--weak unsigned-handshake): listening on 127.0.0.1:6000, real server on port 5050
+mallory  13:38:13  connection from 127.0.0.1:57913
+mallory  13:38:13  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=4fee10cb, signature NOT CHECKED (--weak unsigned-handshake)
+mallory  13:38:13  handshake with M1 complete: keys derived (m->s 96772b5c, s->m 5cc8ff98), y erased
+mallory  13:38:13  MITM: M1 accepted MY key as the server's (no signature was checked)
+mallory  13:38:13  handshake: sent certificate and X=48ba0a1b
+mallory  13:38:13  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=44c9ba74, signature NOT CHECKED (--weak unsigned-handshake)
+mallory  13:38:13  handshake complete: keys derived (m->s 102e93d9, s->m 264d7d37), x erased
+mallory  13:38:13  MITM: the server accepted me as M1. I now read everything in clear:
+mallory  13:38:13  READ M1 -> server: {"type":"login1","R":"eed71c2e337f0b96da98f8f4779040b759be28c5abce5e9e6f31dc175e009464c1728c6979a1217e531e38776fd7aafcc45ea69b3c07d6261be66df6437eecac5bcbbb6a89...
+mallory  13:38:13  sent encrypted frame 0 to server (564 bytes)
+mallory  13:38:13  READ server -> M1: {"ok":true,"e":"c05a0d2361054309a2a6db29fa404dce"}
+mallory  13:38:13  sent encrypted frame 0 to M1 (78 bytes)
+mallory  13:38:13  READ M1 -> server: {"type":"login2","z":"d66e30c46ac112131fe95e1dc1d65b436d525569fbbb8c638c0b1cba40ec6412d5dac247bf095fdbcdc8a1b7ecb76da606b834d5b6a7c4c46bcba3673f95616663864a5f68...
+mallory  13:38:13  sent encrypted frame 1 to server (563 bytes)
+mallory  13:38:14  READ server -> M1: {"ok":true}
+mallory  13:38:14  sent encrypted frame 1 to M1 (39 bytes)
+mallory  13:38:14  READ M1 -> server: {"type":"nilogin-start"}
+mallory  13:38:14  sent encrypted frame 2 to server (52 bytes)
+mallory  13:38:14  READ server -> M1: {"ok":true,"N":"9d042a173429a9be078275e63fd657ac"}
+mallory  13:38:14  sent encrypted frame 2 to M1 (78 bytes)
+mallory  13:38:14  READ M1 -> server: {"type":"nilogin","N":"9d042a173429a9be078275e63fd657ac","R":"48e4bfd960ccbb4986715b147997c6940f8d9e94a1bb9ff9fdd3056d8362a4226e507fdcedd3faa8f42fc61469b926ce1a...
+mallory  13:38:14  sent encrypted frame 3 to server (1123 bytes)
+mallory  13:38:14  READ server -> M1: {"ok":true}
+mallory  13:38:14  sent encrypted frame 3 to M1 (39 bytes)
+mallory  13:38:14  READ M1 -> server: {"type":"request","op":"spend","seq":7,"body":{"amount":40,"reason":"snacks"},"sig":"3045022100d168e5044def0e24a00ddc292261725c02c165e39cc59a535db0ede7dc4cc2070...
+mallory  13:38:14  sent encrypted frame 4 to server (257 bytes)
+mallory  13:38:14  READ server -> M1: {"ok":true,"message":"spend 40 for snacks recorded"}
+mallory  13:38:14  sent encrypted frame 4 to M1 (80 bytes)
+mallory  13:38:14  M1 closed the connection
+mallory  13:48:19  connection from 127.0.0.1:57988
+mallory  13:48:19  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=e24b4190, signature NOT CHECKED (--weak unsigned-handshake)
+mallory  13:48:19  handshake with M1 complete: keys derived (m->s 59b15141, s->m 46a388b6), y erased
+mallory  13:48:19  MITM: M1 accepted MY key as the server's (no signature was checked)
+mallory  13:48:19  handshake: sent certificate and X=0a14b99b
+mallory  13:48:19  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=dd406f31, signature NOT CHECKED (--weak unsigned-handshake)
+mallory  13:48:19  handshake complete: keys derived (m->s f714f141, s->m a607347a), x erased
+mallory  13:48:19  MITM: the server accepted me as M1. I now read everything in clear:
+mallory  13:48:19  READ M1 -> server: {"type":"login1","R":"3c2625855100c5daf8b0ab135f9a8f0b6ec457dab40844636976b949b8ab0053306a524b36708f0b1423c2a226e3f49aeb299bc19e6c6c559dfe0c4ed69e02e23bc5e1c5ed...
+mallory  13:48:19  sent encrypted frame 0 to server (564 bytes)
+mallory  13:48:19  READ server -> M1: {"ok":true,"e":"c999754e48fa9ddb5ac1b27ad0ee5119"}
+mallory  13:48:19  sent encrypted frame 0 to M1 (78 bytes)
+mallory  13:48:19  READ M1 -> server: {"type":"login2","z":"436c51e8f2a17d864a81ce8a394b9f40e3e05d6a3c3f331d4a90da7ee265e84b462ccbb6c73da7cd71b899ec89aefb438e5336d056023c9b1400960e8648d57d961d8216f6...
+mallory  13:48:19  sent encrypted frame 1 to server (564 bytes)
+mallory  13:48:19  READ server -> M1: {"ok":true}
+mallory  13:48:19  sent encrypted frame 1 to M1 (39 bytes)
+mallory  13:48:19  READ M1 -> server: {"type":"nilogin-start"}
+mallory  13:48:19  sent encrypted frame 2 to server (52 bytes)
+mallory  13:48:19  READ server -> M1: {"ok":true,"N":"c008adfe65d304942f1ffbc3f379bb3f"}
+mallory  13:48:19  sent encrypted frame 2 to M1 (78 bytes)
+mallory  13:48:19  READ M1 -> server: {"type":"nilogin","N":"c008adfe65d304942f1ffbc3f379bb3f","R":"8347d4967f7ce39fcb9355f75545dc54d8dc96021579c7fb6133b0ce0485c820c6ec9bf853fba8b74b3922032eca89638e...
+mallory  13:48:19  sent encrypted frame 3 to server (1123 bytes)
+mallory  13:48:19  READ server -> M1: {"ok":true}
+mallory  13:48:19  sent encrypted frame 3 to M1 (39 bytes)
+mallory  13:48:19  READ M1 -> server: {"type":"request","op":"spend","seq":8,"body":{"amount":40,"reason":"snacks"},"sig":"304502204400194f60499a1336f6df691239861797695889d4f640df21e98554066008ab022...
+mallory  13:48:19  sent encrypted frame 4 to server (257 bytes)
+mallory  13:48:19  READ server -> M1: {"ok":true,"message":"spend 40 for snacks recorded"}
+mallory  13:48:19  sent encrypted frame 4 to M1 (80 bytes)
+mallory  13:48:19  M1 closed the connection
+mallory  13:50:19  mallory stopped

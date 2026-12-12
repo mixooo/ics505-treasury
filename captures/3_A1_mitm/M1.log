@@ -1,0 +1,26 @@
+M1       13:38:13  WEAK MODE: --weak unsigned-handshake is ON
+M1       13:38:13  connected to 127.0.0.1:6000
+M1       13:38:13  handshake: sent certificate and X=4fee10cb
+M1       13:38:13  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=f0dcf937, signature NOT CHECKED (--weak unsigned-handshake)
+M1       13:38:13  handshake complete: keys derived (m->s 96772b5c, s->m 5cc8ff98), x erased
+M1       13:38:13  sent encrypted frame 0 to server (564 bytes)
+M1       13:38:13  sent encrypted frame 1 to server (563 bytes)
+M1       13:38:14  login (interactive): sent R=eed71c2e, got e=c05a0d23, sent z=d66e30c4: OK
+M1       13:38:14  sent encrypted frame 2 to server (52 bytes)
+M1       13:38:14  sent encrypted frame 3 to server (1123 bytes)
+M1       13:38:14  login (non-interactive): got N=9d042a17, sent R=48e4bfd9 z=2d7c6ea3: OK
+M1       13:38:14  sent encrypted frame 4 to server (257 bytes)
+M1       13:38:14  request seq 7 spend {'amount': 40, 'reason': 'snacks'}: server says {'ok': True, 'message': 'spend 40 for snacks recorded'}
+M1       13:48:19  WEAK MODE: --weak unsigned-handshake is ON
+M1       13:48:19  connected to 127.0.0.1:6000
+M1       13:48:19  handshake: sent certificate and X=e24b4190
+M1       13:48:19  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=0496bfe4, signature NOT CHECKED (--weak unsigned-handshake)
+M1       13:48:19  handshake complete: keys derived (m->s 59b15141, s->m 46a388b6), x erased
+M1       13:48:19  sent encrypted frame 0 to server (564 bytes)
+M1       13:48:19  sent encrypted frame 1 to server (564 bytes)
+M1       13:48:19  login (interactive): sent R=3c262585, got e=c999754e, sent z=436c51e8: OK
+M1       13:48:19  sent encrypted frame 2 to server (52 bytes)
+M1       13:48:19  sent encrypted frame 3 to server (1123 bytes)
+M1       13:48:19  login (non-interactive): got N=c008adfe, sent R=8347d496 z=4e1e614c: OK
+M1       13:48:19  sent encrypted frame 4 to server (257 bytes)
+M1       13:48:19  request seq 8 spend {'amount': 40, 'reason': 'snacks'}: server says {'ok': True, 'message': 'spend 40 for snacks recorded'}
