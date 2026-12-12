@@ -8,18 +8,23 @@
 | Eyad Elmoataz | 16007389 | Milestone 2, attack A5 |
 | Abdelrahman Rushdy | 16007157 | Milestone 3, bonus attack A7 |
 
-Parameters: p = 2048-bit prime of RFC 3526 group 14, q = (p-1)/2, g = 4; P-256 for ECDSA and ECDH; t = 3, n = 5 (changeable).
+Parameters: p = 2048-bit prime of RFC 3526 group 14, q = (p-1)/2, g = 4; P-256 for ECDSA and ECDH; t = 3, n = 5 (command-line parameters).
+Exponents are mod q, group elements mod p. A received element u is accepted only if 1 < u < p and u^q mod p = 1.
+H(label, ...) = SHA-256 of the JSON list ["ICS505", GROUP, label, ...], mod q.
 
 ## 1. Every value in the system
 
 | Value | Chosen by | Known by | Created | Secret? |
 |---|---|---|---|---|
+| GROUP, p, q, g | the student IDs; RFC 3526 | everyone | before setup | public |
 | Founder signing key | founder | founder | setup | secret |
 | `founder.pub` | founder | everyone | setup | public |
 | P-256 key of server / Mi | its owner | its owner | setup | private key secret, public key public |
 | Certificates | founder signs | everyone | setup | public |
 | x, y (ephemeral ECDH) | member, server | its owner | each connection, then erased | secret |
 | X = xP, Y = yP | member, server | everyone | each connection | public |
+| Handshake signatures | member, server | both sides | each connection | public |
+| ECDH shared secret xyP | member and server together | that member and the server | each connection | secret |
 | Two AES-256 channel keys | derived (ECDH + HKDF) | that member and the server | each connection | secret |
 | Frame nonce counter | both sides count from 0 | everyone | each frame | public |
 | x_M (login secret) | member | that member | registration | secret |
@@ -28,6 +33,8 @@ Parameters: p = 2048-bit prime of RFC 3526 group 14, q = (p-1)/2, g = 4; P-256 f
 | R, z | member | member, server | each login | sent in the channel; reveal nothing about x_M |
 | e (interactive), N | server | member, server | each login | not secret |
 | seq | member counts up | member, server | each request | not secret |
+| Request signature | member | member, server | each request | not secret |
+| Ledger of accepted requests | server | server | each accepted request | server data |
 | s, a_1, a_2 | founder | nobody after setup | setup, then erased | secret |
 | Share s_i = f(i) | founder computes | member Mi | setup | secret |
 | C_0, C_1, C_2 and h = C_0 | founder | everyone | setup | public |
@@ -38,6 +45,8 @@ Parameters: p = 2048-bit prime of RFC 3526 group 14, q = (p-1)/2, g = 4; P-256 f
 | w (proof) | member | that member | each decryption share | secret |
 | d_i, T_1, T_2, z | member | member, server | each decryption share | not secret |
 | D = c_1^s | server combines | server | each opening | not a key; opens one ciphertext only |
+| Lagrange coefficients lambda_i | computed from the member numbers | everyone | each opening | public |
+| Vote number j | server | everyone | each spending request | public |
 | Vote v and its r | member | that member | each ballot | secret |
 | Ballot (c_1, c_2) and signature | member | member, server | each ballot | not secret; hides v |
 | (C_1, C_2) | server multiplies | server, members | when a vote closes | not secret |
@@ -90,7 +99,18 @@ Server       g^T = C_2/D; tries T = 0..n; passes if T >= t
 | A5 | M3 makes the opening fail without being caught | decryption shares without a proof | equality-of-discrete-logs proof with every d_i; M3's share is rejected |
 | A7 (bonus) | add a yes vote without decrypting | ballots are not signed, so c_2 can be multiplied by g | ECDSA signature on the ballot; the changed ballot is rejected |
 
-## 4. Known limits
+## 4. Implementation notes
+
+- **Signatures:** ECDSA P-256 with SHA-256 over canonical JSON (sorted keys, no spaces), sent as hex of the DER encoding.
+- **Channel:** HKDF-SHA256 without salt gives 64 bytes, one 32-byte key per direction. The nonce is a 12-byte big-endian counter; a wrong counter or a failed tag closes the connection.
+- **Login:** e and N are random 128-bit values. The server accepts each N once and keeps the first X_M of each member.
+- **Requests:** the server accepts a request only if its signature is valid and seq is larger than the member's last seq.
+- **Shares:** the founder writes s_i to `runtime/data/Mi/Mi.share`, which only Mi reads. This stands for handing it over in person.
+- **Commitments:** the founder signs ["commitments", GROUP, t, n, [C_0, ...]]. Members get them from the server and check the signature themselves.
+- **Vault:** file key = HKDF-SHA256(m, info "ICS505|GROUP|vault-key"); AES-256-GCM with a random nonce and associated data ["vault", GROUP, c_1, c_2].
+- **Decryption proof:** e = H("dec", i, c_1, h_i, d_i, T_1, T_2). Each member counts once per opening. The server only computes D = c_1^s, never s.
+
+## 5. Known limits
 
 - A member can encrypt v = 5 and is not caught. A zero-knowledge proof that the ballot encrypts 0 or 1 (an OR proof) would stop it.
 - The founder could keep a copy of s. Distributed key generation, where every member contributes a part of s, would remove that trust.
