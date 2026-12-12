@@ -10,14 +10,18 @@ A1 (--attack A1 --weak unsigned-handshake)
     still rejects them, because she cannot forge the member's ECDSA signature.
     Against the secure programs (no --weak) the member refuses her handshake.
 
+A7 (--attack A7 --weak unsigned-ballots)
+    The same proxy as A1. When a ballot passes through, Mallory multiplies c_2
+    by g: an encrypted v becomes an encrypted v+1, although she cannot decrypt
+    it. With signed ballots the server rejects the changed ballot.
+
 replay-frame (--attack replay-frame)
     Mallory relays the secure connection byte for byte and sends one captured
     encrypted frame from the member to the server a second time. The server
     sees a repeated nonce counter and closes the connection.
     (Capture 6_replayed_frame.pcapng.)
 
-Hook for later milestones: tamper_message() is called on every message
-Mallory reads in the middle (for example attack A7 on ballots).
+tamper_message() is called on every message Mallory reads in the middle.
 """
 import argparse
 import json
@@ -26,7 +30,7 @@ import threading
 
 from .certificates import load_certificate, load_founder_public_key
 from .channel import HandshakeError, member_handshake, server_handshake
-from .config import DEFAULT_N, HOST, MALLORY_PORT, SERVER_PORT, WEAKNESS_NAMES, validate_group
+from .config import DEFAULT_N, G, HOST, MALLORY_PORT, P, SERVER_PORT, WEAKNESS_NAMES, validate_group
 from .framing import ProtocolError, recv_frame, send_frame
 from .logging_utils import get_logger
 
@@ -37,8 +41,14 @@ def short_json(message: dict, limit: int = 160) -> str:
 
 
 def tamper_message(direction: str, message: dict, args, log) -> dict:
-    """Change a message Mallory reads in the middle (A1 --tamper).
+    """Change a message Mallory reads in the middle (A1 --tamper, and A7).
     direction is "member->server" or "server->member"."""
+    if args.attack == "A7" and direction == "member->server" and message.get("op") == "ballot":
+        c2 = int(message["body"]["c2"], 16)
+        changed_c2 = c2 * G % P                       # g^v * h^r * g = g^(v+1) * h^r
+        log.info("A7: ballot c2=%s -> c2*g=%s: the encrypted vote grows by 1 "
+                 "(I never learn the vote)", format(c2, "x")[:8], format(changed_c2, "x")[:8])
+        return dict(message, body=dict(message["body"], c2=format(changed_c2, "x")))
     if args.tamper and direction == "member->server" and message.get("type") == "request" \
             and isinstance(message.get("body"), dict) and "amount" in message["body"]:
         changed = dict(message, body=dict(message["body"], amount=message["body"]["amount"] * 10))
@@ -142,9 +152,9 @@ def replay_session(member_sock, address, args, log):
 
 def main():
     parser = argparse.ArgumentParser(description="Treasury attack harness (local demo only)")
-    parser.add_argument("--attack", required=True, choices=["A1", "replay-frame"])
+    parser.add_argument("--attack", required=True, choices=["A1", "A7", "replay-frame"])
     parser.add_argument("--weak", choices=sorted(WEAKNESS_NAMES),
-                        help="the weakness the attack relies on (A1: unsigned-handshake)")
+                        help="the weakness the attack relies on (A1: unsigned-handshake, A7: unsigned-ballots)")
     parser.add_argument("--tamper", action="store_true",
                         help="A1: also change the amount in signed requests")
     parser.add_argument("--replay-index", type=int, default=2,
@@ -157,10 +167,12 @@ def main():
     log = get_logger("mallory")
     if args.attack == "A1" and args.weak != "unsigned-handshake":
         parser.error("A1 uses --weak unsigned-handshake")
+    if args.attack == "A7" and args.weak != "unsigned-ballots":
+        parser.error("A7 uses --weak unsigned-ballots")
     log.info("attack %s%s: listening on %s:%d, real server on port %d",
              args.attack, f" (--weak {args.weak})" if args.weak else "",
              HOST, args.port, args.server_port)
-    session = a1_session if args.attack == "A1" else replay_session
+    session = replay_session if args.attack == "replay-frame" else a1_session
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

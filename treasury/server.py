@@ -23,7 +23,8 @@ from .login import (is_group_element, make_challenge, make_nonce, verify_interac
                     verify_noninteractive_login)
 from .requests import check_request
 from .vault_ops import register_operations as register_vault_operations
-from .vote_ops import register_operations as register_vote_operations
+from .vote_ops import (check_unsigned_ballot, log_ballot_signature,
+                       register_operations as register_vote_operations)
 
 
 def short(value) -> str:
@@ -224,10 +225,15 @@ class TreasuryServer:
             raise ValueError(f"unknown operation {request['op']!r}")
         with self.lock:
             last = self.last_seq.get(name, 0)
-            ok, reason = check_request(self.member_public_key(name), GROUP, name, request, last)
+            if request["op"] == "ballot" and "unsigned-ballots" in self.weak:    # attack A7
+                ok, reason = check_unsigned_ballot(request, last)
+            else:
+                ok, reason = check_request(self.member_public_key(name), GROUP, name, request, last)
             if not ok:
                 self.log.info("request %s seq %s %s: %s, REJECTED",
                               name, request["seq"], request["op"], reason)
+                if request["op"] == "ballot":
+                    log_ballot_signature(self, name, request["body"], self.log)
                 return {"ok": False, "error": reason}
             try:
                 reply = handler(self, name, request["body"], self.log)
