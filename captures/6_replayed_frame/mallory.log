@@ -1,0 +1,6 @@
+mallory  13:53:18  attack replay-frame: listening on 127.0.0.1:6000, real server on port 5050
+mallory  13:54:07  connection from 127.0.0.1:58078
+mallory  13:54:07  relaying 127.0.0.1:58078 <-> server byte for byte (I cannot decrypt anything)
+mallory  13:54:07  REPLAY: sending member->server frame #2 again (first 12 bytes = nonce 000000000000000000000000)
+mallory  13:54:07  connection finished
+mallory  13:56:08  mallory stopped

@@ -1,0 +1,7 @@
+M1       13:54:07  connected to 127.0.0.1:6000
+M1       13:54:07  handshake: sent certificate and X=c3399440
+M1       13:54:07  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=7fbc5d4d, server signature OK
+M1       13:54:07  handshake complete: keys derived (m->s 6860d0e0, s->m 162d104a), x erased
+M1       13:54:07  sent encrypted frame 0 to server (564 bytes)
+M1       13:54:07  sent encrypted frame 1 to server (564 bytes)
+M1       13:54:07  connection ended: [WinError 10053] An established connection was aborted by the software in your host machine

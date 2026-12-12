@@ -1,0 +1,7 @@
+server   13:53:11  listening on 127.0.0.1:5050 (group 16007157-16007169-16007389)
+server   13:54:07  connection from 127.0.0.1:58079
+server   13:54:07  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=c3399440, member signature OK
+server   13:54:07  handshake with M1 complete: keys derived (m->s 6860d0e0, s->m 162d104a), y erased
+server   13:54:07  sent encrypted frame 0 to M1 (78 bytes)
+server   13:54:07  frame from M1 REJECTED: nonce counter 0, expected 1 (replayed or skipped frame); connection closed
+server   13:56:05  server stopped
