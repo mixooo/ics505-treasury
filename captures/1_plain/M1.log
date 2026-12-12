@@ -1,0 +1,8 @@
+M1       12:43:48  WEAK MODE: --weak no-encryption is ON
+M1       12:43:48  connected to 127.0.0.1:5050
+M1       12:43:48  handshake: sent certificate and X=04241753
+M1       12:43:49  handshake: server certificate OK (group 16007157-16007169-16007389), founder signature OK, Y=78cc4f19, server signature OK
+M1       12:43:49  handshake complete: keys derived (m->s 88ef0001, s->m 3e31000d), x erased
+M1       12:43:49  login (interactive): sent R=864e659a, got e=3f78a85e, sent z=5f1e03e9: OK
+M1       12:43:49  login (non-interactive): got N=2e65dedc, sent R=40c6dcc9 z=88db3326: OK
+M1       12:43:49  request seq 5 spend {'amount': 50, 'reason': 'pizza'}: server says {'ok': True, 'message': 'spend 50 for pizza recorded'}
