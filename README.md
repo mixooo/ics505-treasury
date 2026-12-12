@@ -49,6 +49,10 @@ python -m treasury.founder --t 3 --n 5
 - Public keys, certificates and `founder.pub` are in `runtime/public/`.
 - For other values of n, run `keygen` for `server` and `M1`..`Mn`, then
   `python -m treasury.founder --t <t> --n <n>`.
+- The founder also does the Milestone 2 setup: signed commitments
+  (`runtime/public/commitments.json`), one share per member
+  (`runtime/data/Mi/Mi.share`) and the encrypted vault
+  (`runtime/public/vault.json`). `--treasure <file>` chooses the file to lock.
 
 ## 4. Milestone 1 — secure channel, login, signed requests
 
@@ -124,7 +128,73 @@ The check is in `treasury/channel.py`, `member_handshake` (server signature on
 
 ## 6. Milestone 2 — the treasury key and attack A5
 
-*(Person 2: commands go here.)*
+After the fresh setup of section 3. Server in terminal 1, members in terminal 2.
+
+**Check shares.** Each member checks `g^s_i = C_0 * C_1^i * ...` against the
+founder-signed commitments (this also happens automatically before every
+decryption share). A wrong share makes the member send a signed `complaint`
+and refuse to take part.
+
+```powershell
+python -m treasury.server
+python -m treasury.member --name M2 --do check-share --do quit
+```
+
+**Open the vault with any t members** (server log: `VAULT OPENED by ...`; the
+file is saved to `runtime/data/server/vault_opened.txt`):
+
+```powershell
+python -m treasury.member --name M1 --do open-vault --do quit
+python -m treasury.member --name M3 --do open-vault --do quit
+python -m treasury.member --name M5 --do open-vault --do quit
+# second opening with a different set, same file:
+python -m treasury.member --name M2 --do open-vault --do quit
+python -m treasury.member --name M4 --do open-vault --do quit
+python -m treasury.member --name M5 --do open-vault --do quit
+```
+
+With only two shares the server stays at `2 of 3 decryption shares` and the
+vault does not open.
+
+**Decrypt the total of a closed vote** (section 7): `--do "decrypt <vote>"`
+from any t members.
+
+**Other parameters**, e.g. t=4, n=7:
+
+```powershell
+Remove-Item -Recurse -Force runtime -ErrorAction SilentlyContinue
+foreach ($n in "server","M1","M2","M3","M4","M5","M6","M7") { python -m treasury.keygen --name $n }
+python -m treasury.founder --t 4 --n 7
+python -m treasury.server --n 7
+# then open-vault from any 4 of M1..M7
+```
+
+### Attack A5 — cheating member (mandatory)
+
+Goal: a member sends a false decryption share `d_2 = c1^(s_2+1)` so the vault
+(or a vote total) decrypts to garbage. Weakness: `--weak no-proof` makes the
+server accept decryption shares without checking the Chaum-Pedersen proof.
+
+```powershell
+# 1. weak: the cheat is accepted and the vault does not open
+python -m treasury.server --weak no-proof
+python -m treasury.member --name M1 --do open-vault --do quit
+python -m treasury.member --name M2 --do cheat-vault --do quit
+python -m treasury.member --name M3 --do open-vault --do quit
+#    server: "ACCEPTED WITHOUT CHECKING THE PROOF", "VAULT DID NOT OPEN"
+
+# 2. secure (Ctrl+C, restart without --weak): the cheat is rejected, M4 completes
+python -m treasury.server
+python -m treasury.member --name M1 --do open-vault --do quit
+python -m treasury.member --name M2 --do cheat-vault --do quit
+python -m treasury.member --name M3 --do open-vault --do quit
+python -m treasury.member --name M4 --do open-vault --do quit
+#    server: "proof equation g^z = A*Y^e fails", "REJECTED", "VAULT OPENED by M1, M3, M4"
+```
+
+The check is `verify_decryption_share` in `treasury/opening.py`
+(`g^z = A*Y_i^e` and `c1^z = B*d_i^e`, with `e = H("dec-share", i, Y_i, c1, d_i, A, B)`),
+called from `handle_dec_share` in `treasury/vault_ops.py`.
 
 ## 7. Milestone 3 — private spending vote and attack A7
 
@@ -175,8 +245,10 @@ treasury/
   member.py          member program
   mallory.py         attacks (A1, replayed frame)
   badcert.py         live demo of the certificate refusals
-  sharing.py         Milestone 2
-  opening.py         Milestone 2
+  sharing.py         Milestone 2: Shamir shares, commitments, Lagrange
+  opening.py         Milestone 2: decryption shares, proofs, combination
+  vault.py           Milestone 2: encrypted vault (ElGamal + HKDF + AES-GCM)
+  vault_ops.py       Milestone 2: share check, complaints, threshold opening, A5
   voting.py          Milestone 3
 captures/            Wireshark captures with the logs of the same run
 tests/               unit tests
