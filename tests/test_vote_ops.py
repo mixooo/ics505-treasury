@@ -2,12 +2,14 @@
 import logging
 import socket
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from treasury import certificates, channel, keys, member as member_module, server as server_module
-from treasury import vote_ops
-from treasury.config import G, P
+from treasury import mallory, vote_ops
+from treasury.config import G, GROUP, P
+from treasury.requests import sign_request
 
 LOG = logging.getLogger("test")
 S = 123456789                                     # test treasury secret
@@ -138,4 +140,62 @@ def test_vote_over_the_secure_channel(world):
 
     C1, _ = vote_ops.encrypted_total(server, 1)
     assert vote_ops.finish_vote(server, 1, pow(C1, S, P), LOG) == {"yes": 3, "passed": True}
-    assert [e["op"] for e in server.ledger] == ["propose-vote"] + ["ballot"] * 5
+    ops = [e["op"] for e in server.ledger]
+    assert ops.count("propose-vote") == 1 and ops.count("ballot") == 5
+    # every member got the signed commitments from the server, over its own channel
+    assert ops.count("get-commitments") == 5
+    assert (keys.program_dir("M3") / "M3.commitments.json").exists()
+
+
+# ---------------------------------------------------------------- bonus attack A7
+
+def flip(body):
+    """What Mallory's proxy does to a ballot: c2 * g, an extra yes vote."""
+    args = SimpleNamespace(attack="A7", tamper=False)
+    return mallory.tamper_message("member->server", {"type": "request", "op": "ballot",
+                                                     "body": body}, args, LOG)["body"]
+
+
+def a7_request(server, name, number, vote, signed):
+    key = keys.load_private_key(keys.program_dir(name) / f"{name}.key")
+    body = vote_ops.make_ballot(key, server.founder_public_key, name, number, vote)
+    if signed:
+        request = sign_request(key, GROUP, name, 1, "ballot", body)
+    else:
+        request = {"op": "ballot", "seq": 1, "body": dict(body, ballot_sig=None), "sig": ""}
+    return dict(request, body=flip(request["body"]))
+
+
+def test_a7_weak_gains_a_yes_vote(world):
+    server, _ = world
+    server.weak = {"unsigned-ballots"}
+    number = propose(server)
+    cast(server, "M1", number, 1)
+    cast(server, "M2", number, 1)
+    reply = server.on_request("M3", {"logged_in": True}, a7_request(server, "M3", number, 0, False))
+    assert reply["ok"]
+    cast(server, "M4", number, 0)
+    cast(server, "M5", number, 0)
+    C1, _ = vote_ops.encrypted_total(server, number)
+    # only 2 members voted yes, but the total says 3 and the request passes
+    assert vote_ops.finish_vote(server, number, pow(C1, S, P), LOG) == {"yes": 3, "passed": True}
+
+
+def test_a7_secure_rejects_the_changed_ballot(world):
+    server, _ = world
+    number = propose(server)
+    reply = server.on_request("M3", {"logged_in": True}, a7_request(server, "M3", number, 0, True))
+    assert not reply["ok"]
+    # even without the request signature, the ballot's own signature stops it
+    key = keys.load_private_key(keys.program_dir("M3") / "M3.key")
+    body = flip(vote_ops.make_ballot(key, server.founder_public_key, "M3", number, 0))
+    with pytest.raises(ValueError, match="invalid"):
+        vote_ops.handle_ballot(server, "M3", body, LOG)
+    assert vote_ops.load_votes(server)[str(number)]["ballots"] == {}
+
+
+def test_secure_server_refuses_an_unsigned_ballot(world):
+    server, _ = world
+    number = propose(server)
+    request = a7_request(server, "M3", number, 0, False)
+    assert not server.on_request("M3", {"logged_in": True}, request)["ok"]

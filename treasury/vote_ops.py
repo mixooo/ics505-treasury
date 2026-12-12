@@ -5,9 +5,14 @@ Server operations (registered with @op in server.py):
     ballot       {vote, c1, c2, ballot_sig}   one encrypted ballot per member
     close-vote   {vote}                  multiplies the ballots into (C1, C2)
     vote-status  {vote}                  status and, when finished, the result
+    get-commitments {}                   the founder-signed C_j, for every member
 
 The server never decrypts a single ballot. Closing a vote only produces the
 encrypted total (C1, C2).
+
+Bonus attack A7 (--weak unsigned-ballots): ballots carry no signature at all,
+so Mallory's proxy can multiply c_2 by g and add a yes vote without decrypting
+anything. In the secure version the ballot signature fails.
 
 What this module needs from Milestone 2
 ---------------------------------------
@@ -47,9 +52,11 @@ def save_commitments(founder_key, t: int, n: int, commitments: list[int]) -> Non
         encoding="utf-8")
 
 
-def load_treasury_key(founder_public_key) -> tuple[int, int, int]:
-    """Return (h, t, n) after checking the founder's signature."""
-    path = PUBLIC_DIR / "commitments.json"
+def load_treasury_key(founder_public_key, path=None) -> tuple[int, int, int]:
+    """Return (h, t, n) after checking the founder's signature.
+
+    path is the member's own copy; by default the file the founder uploaded."""
+    path = path or PUBLIC_DIR / "commitments.json"
     if not path.exists():
         raise ValueError("no treasury key yet: the founder has not published the commitments")
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -89,6 +96,13 @@ def get_vote(votes: dict, number, status: str | None = None) -> dict:
 # ---------------------------------------------------------------- server operations
 # The server calls these with server.lock held; ValueError refuses the request.
 
+def handle_get_commitments(server, member, body, log):
+    path = PUBLIC_DIR / "commitments.json"
+    load_treasury_key(server.founder_public_key)          # never hand out an invalid file
+    log.info("sent the founder-signed commitments to %s", member)
+    return {"ok": True, "commitments": json.loads(path.read_text(encoding="utf-8"))}
+
+
 def handle_propose(server, member, body, log):
     amount, reason = body.get("amount"), body.get("reason")
     if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
@@ -113,14 +127,21 @@ def handle_ballot(server, member, body, log):
     if member in vote["ballots"]:
         raise ValueError(f"{member} already voted in vote #{number}")
     c1, c2 = int(body["c1"], 16), int(body["c2"], 16)
-    if not verify_ballot(server.member_public_key(member), GROUP, member, number, c1, c2,
-                         body["ballot_sig"], set(vote["ballots"]), P, Q):
-        raise ValueError("ballot signature or ciphertext is invalid")
-    vote["ballots"][member] = {"c1": body["c1"], "c2": body["c2"], "sig": body["ballot_sig"]}
+    if "unsigned-ballots" in server.weak:
+        if not (is_group_element(c1, P, Q) and is_group_element(c2, P, Q)):
+            raise ValueError("ballot ciphertext is invalid")
+        verdict = "signature NOT CHECKED (--weak unsigned-ballots)"
+    else:
+        if not isinstance(body.get("ballot_sig"), str) or not verify_ballot(
+                server.member_public_key(member), GROUP, member, number, c1, c2,
+                body["ballot_sig"], set(vote["ballots"]), P, Q):
+            raise ValueError("ballot signature or ciphertext is invalid")
+        verdict = "signature OK"
+    vote["ballots"][member] = {"c1": body["c1"], "c2": body["c2"], "sig": body.get("ballot_sig")}
     count = len(vote["ballots"])
-    log.info("ballot from %s in vote #%d: c1=%s c2=%s signature OK (%d of %d); "
+    log.info("ballot from %s in vote #%d: c1=%s c2=%s %s (%d of %d); "
              "the vote itself stays encrypted", member, number, short(c1), short(c2),
-             count, vote["n"])
+             verdict, count, vote["n"])
     if count == vote["n"]:
         _close(vote, log)
     save_votes(server, votes)
@@ -154,12 +175,35 @@ def _close(vote: dict, log) -> None:
              short(C1), short(C2), vote["t"])
 
 
+def check_unsigned_ballot(request: dict, last_sequence: int) -> tuple[bool, str]:
+    """A7 weak mode only: a ballot request is accepted without any signature."""
+    seq = request["seq"]
+    if not isinstance(request["body"], dict) or not isinstance(seq, int) or isinstance(seq, bool):
+        return False, "malformed request"
+    if seq <= last_sequence:
+        return False, f"seq {seq} is not larger than last seq {last_sequence} (replay)"
+    return True, "NO signature (--weak unsigned-ballots)"
+
+
+def log_ballot_signature(server, member: str, body, log) -> None:
+    """A ballot request was rejected: show whether the ballot's own signature holds."""
+    try:
+        number, c1, c2 = body["vote"], int(body["c1"], 16), int(body["c2"], 16)
+        ok = verify_ballot(server.member_public_key(member), GROUP, member, number, c1, c2,
+                           body["ballot_sig"], set(), P, Q)
+    except (KeyError, TypeError, ValueError):
+        ok, c1, c2, number = False, 0, 0, "?"
+    log.info("ballot from %s in vote #%s: c1=%s c2=%s ballot signature %s, ballot rejected",
+             member, number, short(c1), short(c2), "OK" if ok else "FAILED")
+
+
 def register_operations(op) -> None:
     """Called by server.py with its @op decorator."""
     op("propose-vote")(handle_propose)
     op("ballot")(handle_ballot)
     op("close-vote")(handle_close)
     op("vote-status")(handle_status)
+    op("get-commitments")(handle_get_commitments)
 
 
 # ---------------------------------------------------------------- Milestone 2 hook
@@ -179,7 +223,7 @@ def finish_vote(server, number: int, D: int, log) -> dict:
     votes = load_votes(server)
     vote = get_vote(votes, number, "closed")
     g_T = remove_mask(int(vote["C2"], 16), D, P)
-    T = find_total(g_T, len(vote["ballots"]), P, G)
+    T = find_total(g_T, vote["n"], P, G)              # try 0, 1, ..., n
     if T is None:
         log.info("vote #%d: decrypted value %s matches no total, a share was wrong",
                  number, short(g_T))
@@ -195,9 +239,26 @@ def finish_vote(server, number: int, D: int, log) -> dict:
 
 # ---------------------------------------------------------------- member side
 
-def make_ballot(private_key, founder_public_key, name: str, number: int, vote: int) -> dict:
+def fetch_commitments(member):
+    """Get the signed commitments from the server (once per connection), check the
+    founder's signature and keep a copy in this member's own folder."""
+    path = program_dir(member.name) / f"{member.name}.commitments.json"
+    if getattr(member, "commitments_from", None) is not member.conn:
+        reply = member.send_request("get-commitments", {})
+        if not reply.get("ok"):
+            raise ValueError(reply.get("error", "the server sent no commitments"))
+        path.write_text(json.dumps(reply["commitments"], indent=2), encoding="utf-8")
+        h, t, n = load_treasury_key(member.founder_public_key, path)
+        member.log.info("commitments from the server: founder signature OK, h=C_0=%s t=%d n=%d",
+                        short(h), t, n)
+        member.commitments_from = member.conn
+    return path
+
+
+def make_ballot(private_key, founder_public_key, name: str, number: int, vote: int,
+                commitments_file=None) -> dict:
     """Encrypt the vote under h and sign the ballot; the body of a ballot request."""
-    h, _, _ = load_treasury_key(founder_public_key)
+    h, _, _ = load_treasury_key(founder_public_key, commitments_file)
     c1, c2 = encrypt_vote(vote, h, P, Q, G)
     return {"vote": number, "c1": format(c1, "x"), "c2": format(c2, "x"),
             "ballot_sig": sign_ballot(private_key, GROUP, name, number, c1, c2)}
@@ -217,11 +278,22 @@ def run_vote_command(member, words: list[str]) -> bool:
     elif cmd == "vote" and len(args) == 2 and args[1].lower() in ("yes", "no"):
         try:
             ballot = make_ballot(member.key, member.founder_public_key, member.name, number,
-                                 1 if args[1].lower() == "yes" else 0)
+                                 1 if args[1].lower() == "yes" else 0,
+                                 fetch_commitments(member))
         except ValueError as exc:
             member.log.info("cannot vote: %s", exc)
             return True
-        member.send_request("ballot", ballot)
+        member.log.info("ballot for vote #%d: c1=%s c2=%s (vote encrypted under h)",
+                        number, ballot["c1"][:8], ballot["c2"][:8])
+        if "unsigned-ballots" in member.weak:
+            ballot["ballot_sig"] = None
+            seq = member.next_seq()
+            reply = member.call({"type": "request", "op": "ballot", "seq": seq,
+                                 "body": ballot, "sig": ""})
+            member.log.info("ballot sent with NO signature (--weak unsigned-ballots), seq %d: "
+                            "server says %s", seq, reply)
+        else:
+            member.send_request("ballot", ballot)
     elif cmd == "close" and len(args) == 1:
         member.send_request("close-vote", {"vote": number})
     elif cmd == "status" and len(args) == 1:

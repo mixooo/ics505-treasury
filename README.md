@@ -9,7 +9,7 @@ a deliberate weakness is switched on only with `--weak <name>`.
 | Milestone | Owner |
 |---|---|
 | 1. Secure channel and login (+ attack A1) | Person 1 — JanaOmara |
-| 2. The treasury key (+ attack A5) | Person 2 |
+| 2. The treasury key (+ attack A5) | Person 2 — Eyad Elmoataz |
 | 3. Private spending vote (+ bonus A7) | Person 3 — mixooo |
 
 ## 1. Install
@@ -140,6 +140,9 @@ python -m treasury.server
 python -m treasury.member --name M2 --do check-share --do quit
 ```
 
+The member asks the server for the commitments (`get-commitments`), checks the
+founder's signature on them and keeps its own copy.
+
 **Open the vault with any t members.** `open-vault` first sends the signed
 open request (handout step 5), then the member's decryption share with its
 proof. Server log: `VAULT OPENED by ...`; the file is saved to
@@ -207,7 +210,71 @@ The same works for a vote total: `--do "cheat <vote>"` instead of `cheat-vault`.
 
 ## 7. Milestone 3 — private spending vote and attack A7
 
-*(Person 3: commands go here.)*
+After the fresh setup of section 3. Server in terminal 1, members in terminal 2.
+
+**Vote.** M1 proposes, all five members vote, three of them decrypt the total:
+
+```powershell
+python -m treasury.server
+python -m treasury.member --name M1 --do "propose 50 pizza" --do "vote 1 yes" --do quit
+python -m treasury.member --name M2 --do "vote 1 no"  --do quit
+python -m treasury.member --name M3 --do "vote 1 yes" --do quit
+python -m treasury.member --name M4 --do "vote 1 yes" --do quit
+python -m treasury.member --name M5 --do "vote 1 no"  --do quit
+# the vote closes after the last ballot: C1 = prod c1, C2 = prod c2
+python -m treasury.member --name M1 --do "decrypt 1" --do quit
+python -m treasury.member --name M3 --do "decrypt 1" --do quit
+python -m treasury.member --name M5 --do "decrypt 1" --do quit
+# server: vote #1 result: g^T=40 -> T=3 yes of 5 ballots: spend 50 for pizza PASSES
+```
+
+| Command | What happens |
+|---|---|
+| `propose 50 pizza` | signed spending request; the server opens a vote with a new number |
+| `vote 1 yes` / `vote 1 no` | one encrypted, signed ballot per member |
+| `close 1` | close early, once at least t ballots are in |
+| `status 1` | who has voted and, after decryption, the result |
+| `decrypt 1` | this member's decryption share for the total, with its proof |
+
+The server's log shows only `c1` and `c2` of each ballot, never a vote.
+The request passes if T is at least t (3 in this project).
+
+### Attack A7 — changed ballot (bonus)
+
+1. **Goal and weakness.** Mallory wants a rejected request to pass. With
+   `--weak unsigned-ballots` ballots carry no signature. She sits in the middle
+   with the proxy of A1, so `--weak unsigned-handshake` is on as well.
+2. **Weak run** (M3 goes through Mallory on port 6000):
+
+```powershell
+python -m treasury.server --weak unsigned-handshake --weak unsigned-ballots     # terminal 1
+python -m treasury.mallory --attack A7 --weak unsigned-ballots                  # terminal 2
+# terminal 3: the votes are yes, yes, no, no, no
+python -m treasury.member --name M1 --weak unsigned-handshake --weak unsigned-ballots --do "propose 500 party" --do "vote 1 yes" --do quit
+python -m treasury.member --name M2 --weak unsigned-handshake --weak unsigned-ballots --do "vote 1 yes" --do quit
+python -m treasury.member --name M3 --port 6000 --weak unsigned-handshake --weak unsigned-ballots --do "vote 1 no" --do quit
+python -m treasury.member --name M4 --weak unsigned-handshake --weak unsigned-ballots --do "vote 1 no" --do quit
+python -m treasury.member --name M5 --weak unsigned-handshake --weak unsigned-ballots --do "vote 1 no" --do quit
+foreach ($n in "M1","M2","M4") { python -m treasury.member --name $n --weak unsigned-handshake --do "decrypt 1" --do quit }
+```
+
+3. **Damage.** Only two members voted yes, but the server says `T=3 yes ... PASSES`.
+   Mallory multiplied `c_2` of M3's ballot by `g` and never learned the vote.
+   (Use the number of the new vote if vote 1 already exists.)
+4. **Ballots signed again.** Restart the server without `--weak unsigned-ballots`. Keep
+   `unsigned-handshake` on, so that Mallory still sits in the middle and only the
+   ballot signature can stop her:
+
+```powershell
+python -m treasury.server --weak unsigned-handshake
+python -m treasury.member --name M1 --weak unsigned-handshake --do "propose 500 party" --do quit
+python -m treasury.member --name M3 --port 6000 --weak unsigned-handshake --do "vote 2 no" --do quit
+# server: ballot from M3 in vote #2: ... ballot signature FAILED, ballot rejected
+```
+
+   The check is `verify_ballot` in `treasury/voting.py`. The outer request
+   signature fails too. In the fully secure version (no `--weak` at all) M3
+   already refuses Mallory's handshake, as in A1.
 
 ## 8. Wireshark captures
 
@@ -252,13 +319,15 @@ treasury/
   requests.py        signed requests and sequence numbers
   server.py          treasury server (operations added with @op("name"))
   member.py          member program
-  mallory.py         attacks (A1, replayed frame)
+  mallory.py         attacks (A1, A7, replayed frame)
   badcert.py         live demo of the certificate refusals
   sharing.py         Milestone 2: Shamir shares, commitments, Lagrange
   opening.py         Milestone 2: decryption shares, proofs, combination
   vault.py           Milestone 2: encrypted vault (ElGamal + HKDF + AES-GCM)
   vault_ops.py       Milestone 2: share check, complaints, threshold opening, A5
-  voting.py          Milestone 3
+  voting.py          Milestone 3: ballot encryption, signatures, tally
+  vote_ops.py        Milestone 3: votes over the secure channel, commitments, A7
+docs/DESIGN_SHEET.md design sheet
 captures/            Wireshark captures with the logs of the same run
 tests/               unit tests
 ```

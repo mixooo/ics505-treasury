@@ -35,7 +35,7 @@ from .login import is_group_element
 from .opening import combine_decryption_shares, make_decryption_share, verify_decryption_share
 from .sharing import verification_key, verify_share
 from .vault import load_vault, open_vault, vault_c1
-from .vote_ops import encrypted_total, finish_vote, load_treasury_key
+from .vote_ops import encrypted_total, fetch_commitments, finish_vote, load_treasury_key
 
 
 def short(value: int) -> str:
@@ -44,10 +44,11 @@ def short(value: int) -> str:
 
 # ---------------------------------------------------------------- public commitments
 
-def load_commitments(founder_public_key) -> tuple[list[int], int, int]:
+def load_commitments(founder_public_key, path=None) -> tuple[list[int], int, int]:
     """(C_0..C_{t-1}, t, n) after checking the founder's signature (vote_ops does the check)."""
-    _, t, n = load_treasury_key(founder_public_key)
-    data = json.loads((PUBLIC_DIR / "commitments.json").read_text(encoding="utf-8"))
+    path = path or PUBLIC_DIR / "commitments.json"
+    _, t, n = load_treasury_key(founder_public_key, path)
+    data = json.loads(path.read_text(encoding="utf-8"))
     commitments = [int(v, 16) for v in data["commitments"]]
     if not all(is_group_element(C, P, Q) for C in commitments):
         raise ValueError("a commitment is not a group element")
@@ -238,7 +239,7 @@ def load_my_share(member) -> tuple[int, int]:
 
 def check_my_share(member) -> bool:
     """Verify g^s_i against the commitments; complain (signed) and refuse if it fails."""
-    commitments, t, n = load_commitments(member.founder_public_key)
+    commitments, t, n = load_commitments(member.founder_public_key, fetch_commitments(member))
     index, share = load_my_share(member)
     ok = index == _index_of(member.name) and verify_share(share, index, commitments, P, Q, G)
     member.log.info("share check: g^s_%d = h_%d = C_0*C_1^%d*...: %s (t=%d, n=%d, h_%d=%s)",
@@ -258,18 +259,16 @@ def check_my_share(member) -> bool:
 def send_decryption_share(member, target, cheat: bool = False) -> dict:
     if not check_my_share(member):
         return {"ok": False}
-    commitments, _, _ = load_commitments(member.founder_public_key)
+    commitments, _, _ = load_commitments(member.founder_public_key, fetch_commitments(member))
     index, share = load_my_share(member)
-    if target == "vault":                         # read c1 from the public vault file
+    if target == "vault":
         reply = member.send_request("open-request", {})
         if not reply.get("ok"):
             return reply
-        c1 = vault_c1(load_vault(PUBLIC_DIR / "vault.json"), P, Q)
-    else:
-        reply = member.send_request("dec-target", {"target": target})
-        if not reply.get("ok"):
-            return reply
-        c1 = int(reply["c1"], 16)
+    reply = member.send_request("dec-target", {"target": target})     # the server sends c1
+    if not reply.get("ok"):
+        return reply
+    c1 = int(reply["c1"], 16)
     dec = make_decryption_share(share, index, c1, P, Q, G, commitments)
     del share
     if cheat:
