@@ -1,0 +1,41 @@
+server   13:12:13  listening on 127.0.0.1:5050 (group 16007157-16007169-16007389)
+server   13:18:34  connection from 127.0.0.1:57763
+server   13:18:34  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=0a5a1a6f, member signature OK
+server   13:18:34  handshake with M1 complete: keys derived (m->s 4de0bbf4, s->m cd490f23), y erased
+server   13:18:35  sent encrypted frame 0 to M1 (78 bytes)
+server   13:18:35  login M1 (interactive): R=ae8fd3cb e=8718d004 z=517d5ed4 g^z = R*X^e: OK
+server   13:18:35  sent encrypted frame 1 to M1 (39 bytes)
+server   13:18:35  sent encrypted frame 2 to M1 (78 bytes)
+server   13:18:35  login M1 (non-interactive): N=d46a9a3a R=14c46792 e=H(login,...)=ca4afb42 z=24eb850b g^z = R*X^e: OK
+server   13:18:35  sent encrypted frame 3 to M1 (39 bytes)
+server   13:18:35  request M1 seq 6 spend {"amount": 60, "reason": "coffee"}: signature OK, added to ledger (entry 5)
+server   13:18:35  sent encrypted frame 4 to M1 (80 bytes)
+server   13:18:35  M1 closed the connection
+server   13:25:41  server stopped
+server   13:25:44  WEAK MODE: --weak unsigned-handshake is ON
+server   13:25:44  listening on 127.0.0.1:5050 (group 16007157-16007169-16007389)
+server   13:38:13  connection from 127.0.0.1:57914
+server   13:38:13  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=48ba0a1b, signature NOT CHECKED (--weak unsigned-handshake)
+server   13:38:13  handshake with M1 complete: keys derived (m->s 102e93d9, s->m 264d7d37), y erased
+server   13:38:13  sent encrypted frame 0 to M1 (78 bytes)
+server   13:38:14  login M1 (interactive): R=eed71c2e e=c05a0d23 z=d66e30c4 g^z = R*X^e: OK
+server   13:38:14  sent encrypted frame 1 to M1 (39 bytes)
+server   13:38:14  sent encrypted frame 2 to M1 (78 bytes)
+server   13:38:14  login M1 (non-interactive): N=9d042a17 R=48e4bfd9 e=H(login,...)=86381f4d z=2d7c6ea3 g^z = R*X^e: OK
+server   13:38:14  sent encrypted frame 3 to M1 (39 bytes)
+server   13:38:14  request M1 seq 7 spend {"amount": 40, "reason": "snacks"}: signature OK, added to ledger (entry 6)
+server   13:38:14  sent encrypted frame 4 to M1 (80 bytes)
+server   13:38:14  M1 closed the connection
+server   13:48:19  connection from 127.0.0.1:57989
+server   13:48:19  handshake from M1: certificate OK (group 16007157-16007169-16007389), founder signature OK, X=0a14b99b, signature NOT CHECKED (--weak unsigned-handshake)
+server   13:48:19  handshake with M1 complete: keys derived (m->s f714f141, s->m a607347a), y erased
+server   13:48:19  sent encrypted frame 0 to M1 (78 bytes)
+server   13:48:19  login M1 (interactive): R=3c262585 e=c999754e z=436c51e8 g^z = R*X^e: OK
+server   13:48:19  sent encrypted frame 1 to M1 (39 bytes)
+server   13:48:19  sent encrypted frame 2 to M1 (78 bytes)
+server   13:48:19  login M1 (non-interactive): N=c008adfe R=8347d496 e=H(login,...)=608ff617 z=4e1e614c g^z = R*X^e: OK
+server   13:48:19  sent encrypted frame 3 to M1 (39 bytes)
+server   13:48:19  request M1 seq 8 spend {"amount": 40, "reason": "snacks"}: signature OK, added to ledger (entry 7)
+server   13:48:19  sent encrypted frame 4 to M1 (80 bytes)
+server   13:48:19  M1 closed the connection
+server   13:50:24  server stopped

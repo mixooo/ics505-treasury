@@ -8,3 +8,6 @@ runtime/
 *.secret
 *.share
 *.pcapng
+# Submission evidence: keep the Wireshark captures and their logs
+!captures/**/*.pcapng
+!captures/**/*.log
